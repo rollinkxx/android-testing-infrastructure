@@ -251,19 +251,17 @@ jobs:
           api-level: ${{ inputs.api-level }}
           target: ${{ inputs.target }}
           arch: ${{ inputs.arch }}
+          working-directory: ${{ inputs.working-directory }}
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
-            set -x
             adb devices
             echo "sdk=$(adb shell getprop ro.build.version.sdk) abi=$(adb shell getprop ro.product.cpu.abi) boot=$(adb shell getprop sys.boot_completed)"
             mkdir -p artifacts/screenshots
-            set +x
             [ -n "$OH_TEST_TOKEN" ] && printf '%s' "$OH_TEST_TOKEN" > /tmp/oh-token || true
             [ -f /tmp/oh-token ] && adb push /tmp/oh-token /data/local/tmp/oh-token && adb shell chmod 644 /data/local/tmp/oh-token || echo "no OH_TEST_TOKEN, E2E tests should skip"
             rm -f /tmp/oh-token
-            set -x
-            RC=0; RAN=0; for task in $INSTRUMENTED_TASKS; do ./gradlew "$task" $GRADLE_ARGS $INSTRUMENTED_ARGS -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true > /tmp/instr.log 2>&1; rc=$?; if [ $rc -eq 0 ]; then RAN=1; cat /tmp/instr.log | tail -20; else if [ "$SKIP_MISSING" = "true" ] && grep -qiE "not found in (root )?project|Cannot locate tasks that match|Task '.*' not found" /tmp/instr.log; then echo "::warning::instrumented task $task does not exist, skipping"; else cat /tmp/instr.log; RC=$rc; fi; fi; done; if [ $RAN -eq 0 ] && [ $RC -eq 0 ]; then echo "::error::no instrumented task ran"; RC=1; fi; echo "$RC" > /tmp/instrumented-rc
+            RC=0; RAN=0; for task in $INSTRUMENTED_TASKS; do ./gradlew "$task" $GRADLE_ARGS $INSTRUMENTED_ARGS -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true > /tmp/instr.log 2>&1; rc=$?; if [ $rc -eq 0 ]; then RAN=1; tail -20 /tmp/instr.log; else if [ "$SKIP_MISSING" = "true" ] && grep -qiE "not found in (root )?project|Cannot locate tasks that match|Task '.*' not found" /tmp/instr.log; then echo "::warning::instrumented task $task does not exist, skipping"; else cat /tmp/instr.log; RC=$rc; fi; fi; done; if [ $RAN -eq 0 ] && [ $RC -eq 0 ]; then echo "::error::no instrumented task ran"; RC=1; fi; echo "$RC" > /tmp/instrumented-rc
             adb shell rm -f /data/local/tmp/oh-token || true
             PKG=$(cat /tmp/app-package.txt); [ -n "$PKG" ] && adb shell pm list packages | grep -q "$PKG" && echo "installed: $PKG" || echo "::warning::package '$PKG' not installed"
             PKG=$(cat /tmp/app-package.txt); ACT=$(cat /tmp/launch-activity.txt); [ -n "$PKG" ] && [ -n "$ACT" ] && adb shell am start -W -n "$PKG/$ACT" || echo "::warning::could not launch $PKG/$ACT"
