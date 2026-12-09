@@ -159,15 +159,6 @@ jobs:
       - name: Make wrapper executable
         run: chmod +x gradlew
 
-      - name: Discover Gradle tasks
-        id: tasks
-        run: |
-          set -uo pipefail
-          ./gradlew tasks --all --console=plain ${{ inputs.gradle-args }} 2>/dev/null \
-            | awk 'NF && $1 !~ /^$/ {print $1}' | sed 's/^://' | sort -u > /tmp/gradle-tasks.txt || true
-          echo "discovered $(wc -l < /tmp/gradle-tasks.txt) tasks"
-          head -5 /tmp/gradle-tasks.txt || true
-
       - name: Build, unit tests and lint
         env:
           BUILD_TASKS: ${{ inputs.build-tasks }}
@@ -179,31 +170,33 @@ jobs:
           GRADLE_ARGS: ${{ inputs.gradle-args }}
         run: |
           set -uo pipefail
-          run_group() {
-            local label="$1"; shift
-            local tasks="$1"; shift
-            local rc=0
-            for task in $tasks; do
-              local name="${task#:}"
-              if ! grep -qx "$name" /tmp/gradle-tasks.txt; then
-                if [ "$SKIP_MISSING" = "true" ]; then
-                  echo "::notice::$label: task $task is not defined, skipping"
-                  continue
-                fi
-                echo "::error::$label: task $task is not defined"
-                rc=1
-                continue
-              fi
-              echo "::group::$label: $task"
-              ./gradlew "$task" $GRADLE_ARGS || rc=1
-              echo "::endgroup::"
-            done
-            return $rc
-          }
+          ran=0
           rc=0
-          run_group "build" "$BUILD_TASKS" || rc=1
-          if [ "$RUN_UNIT" = "true" ]; then run_group "unit tests" "$UNIT_TASKS" || rc=1; fi
-          if [ "$RUN_LINT" = "true" ]; then run_group "lint" "$LINT_TASKS" || rc=1; fi
+          run_group() {
+            local label="$1" tasks="$2" log="/tmp/gradle-$1.log"
+            for task in $tasks; do
+              echo "::group::$label: $task"
+              ./gradlew "$task" $GRADLE_ARGS > "$log" 2>&1
+              local trc=$?
+              cat "$log"
+              echo "::endgroup::"
+              if [ $trc -eq 0 ]; then
+                ran=$((ran + 1))
+              elif [ "$SKIP_MISSING" = "true" ] && grep -qiE "not found in (root )?project|Cannot locate tasks that match|Task '.*' not found" "$log"; then
+                echo "::warning::$label: $task does not exist in this project, skipping"
+              else
+                rc=1
+              fi
+            done
+          }
+          run_group build "$BUILD_TASKS"
+          if [ "$RUN_UNIT" = "true" ]; then run_group unit "$UNIT_TASKS"; fi
+          if [ "$RUN_LINT" = "true" ]; then run_group lint "$LINT_TASKS"; fi
+          echo "tasks that ran: $ran"
+          if [ $ran -eq 0 ] && [ $rc -eq 0 ]; then
+            echo "::error::every requested task was skipped; check build-tasks/unit-test-tasks/lint-tasks"
+            rc=1
+          fi
           exit $rc
 
       - name: Resolve application id
@@ -270,7 +263,7 @@ jobs:
             [ -f /tmp/oh-token ] && adb push /tmp/oh-token /data/local/tmp/oh-token && adb shell chmod 644 /data/local/tmp/oh-token || echo "no OH_TEST_TOKEN, E2E tests should skip"
             rm -f /tmp/oh-token
             set -x
-            RC=0; for task in $INSTRUMENTED_TASKS; do if grep -qx "${task#:}" /tmp/gradle-tasks.txt; then ./gradlew "$task" $GRADLE_ARGS $INSTRUMENTED_ARGS -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true || RC=$?; else echo "::notice::instrumented task $task is not defined, skipping"; fi; done; echo "$RC" > /tmp/instrumented-rc
+            RC=0; RAN=0; for task in $INSTRUMENTED_TASKS; do ./gradlew "$task" $GRADLE_ARGS $INSTRUMENTED_ARGS -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true > /tmp/instr.log 2>&1; rc=$?; if [ $rc -eq 0 ]; then RAN=1; cat /tmp/instr.log | tail -20; else if [ "$SKIP_MISSING" = "true" ] && grep -qiE "not found in (root )?project|Cannot locate tasks that match|Task '.*' not found" /tmp/instr.log; then echo "::warning::instrumented task $task does not exist, skipping"; else cat /tmp/instr.log; RC=$rc; fi; fi; done; if [ $RAN -eq 0 ] && [ $RC -eq 0 ]; then echo "::error::no instrumented task ran"; RC=1; fi; echo "$RC" > /tmp/instrumented-rc
             adb shell rm -f /data/local/tmp/oh-token || true
             PKG=$(cat /tmp/app-package.txt); [ -n "$PKG" ] && adb shell pm list packages | grep -q "$PKG" && echo "installed: $PKG" || echo "::warning::package '$PKG' not installed"
             PKG=$(cat /tmp/app-package.txt); ACT=$(cat /tmp/launch-activity.txt); [ -n "$PKG" ] && [ -n "$ACT" ] && adb shell am start -W -n "$PKG/$ACT" || echo "::warning::could not launch $PKG/$ACT"

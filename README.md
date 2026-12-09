@@ -59,7 +59,7 @@ uses: rollinkxx/android-testing-infrastructure/.github/workflows/android-test.ym
 | `run-unit-tests` | `true` | Toggle the unit test step |
 | `run-lint` | `true` | Toggle the lint step |
 | `run-instrumented` | `true` | Toggle the emulator job |
-| `skip-missing-tasks` | `true` | Skip tasks the project does not define instead of failing |
+| `skip-missing-tasks` | `true` | Skip tasks the project does not define instead of failing. If *every* requested task is skipped the job fails, so a wrong task name can never produce a green run |
 | `timeout-minutes` | `60` | Job timeout |
 | `artifact-retention-days` | `14` | Artifact retention |
 | `artifact-prefix` | `android` | Artifact name prefix |
@@ -96,7 +96,7 @@ One artifact per run, named `<artifact-prefix>-android-test`:
 
 1. Checks out the caller repository and sets up the requested JDK with Gradle caching.
 2. Applies the official KVM udev rule and verifies `/dev/kvm` is readable and writable. Fails the job when it is not.
-3. Discovers the project's Gradle tasks once, then runs only the requested tasks that exist.
+3. Runs each requested task and asks Gradle whether it exists. A missing task is skipped only when `skip-missing-tasks` is true, and the job fails if nothing ran at all.
 4. Runs build, unit tests and lint on the host.
 5. Boots the emulator with hardware acceleration, runs the instrumented tasks with `leaveApksInstalledAfterRun=true` so the app survives the run, then launches the activity, captures screenshots and logcat, and removes the token file.
 6. Uploads everything, even when a step failed.
