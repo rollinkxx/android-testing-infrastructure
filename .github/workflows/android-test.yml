@@ -294,6 +294,7 @@ jobs:
             ${{ inputs.working-directory }}/artifacts
             ${{ inputs.working-directory }}/kvm-probe.txt
             ${{ inputs.working-directory }}/${{ inputs.apk-path }}
+            ${{ inputs.working-directory }}/**/build/outputs/apk/**/*.apk
             ${{ inputs.working-directory }}/**/build/reports/androidTests
             ${{ inputs.working-directory }}/**/build/outputs/androidTest-results
             ${{ inputs.working-directory }}/**/build/reports/tests

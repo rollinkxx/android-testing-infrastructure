@@ -54,7 +54,7 @@ uses: rollinkxx/android-testing-infrastructure/.github/workflows/android-test.ym
 | `instrumented-tasks` | `:app:connectedDebugAndroidTest` | Instrumented tasks, run inside the emulator |
 | `instrumented-args` | empty | Extra arguments for the instrumented call |
 | `app-package` | empty | `applicationId`; enables install check, launch and screenshot pull. When empty it is read from the APK with `aapt2`, which also covers debug `applicationIdSuffix` |
-| `launch-activity` | empty | Activity to launch, e.g. `.MainActivity` |
+| `launch-activity` | empty | Activity to launch. When empty it is read from the APK (`launchable-activity`), which is the only correct value when `applicationIdSuffix` is in play |
 | `apk-path` | `app/build/outputs/apk/debug/app-debug.apk` | APK uploaded as an artifact |
 | `run-unit-tests` | `true` | Toggle the unit test step |
 | `run-lint` | `true` | Toggle the lint step |
@@ -89,7 +89,7 @@ One artifact per run, named `<artifact-prefix>-android-test`:
 - `artifacts/screenshots/` - boot screenshot plus any PNG the app or tests write to its external or internal files directory
 - `artifacts/logcat.txt` - full logcat captured after the run
 - `kvm-probe.txt` - runner, `/dev/kvm` permissions, CPU virtualization flags, kernel modules
-- the debug APK
+- every `build/outputs/apk/**/*.apk` the build produced, including debug variants with a custom name
 - `build/reports/androidTests`, `build/outputs/androidTest-results`, `build/reports/tests`, `build/test-results`, `build/reports/lint-results*`
 
 ## What the workflow does
