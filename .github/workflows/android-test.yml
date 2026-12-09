@@ -209,12 +209,24 @@ jobs:
       - name: Resolve application id
         run: |
           set -uo pipefail
-          pkg="${{ inputs.app-package }}"
-          if [ -z "$pkg" ] && [ -f "${{ inputs.apk-path }}" ]; then
-            aapt2=$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -1)
-            if [ -n "$aapt2" ]; then
-              pkg=$("$aapt2" dump badging "${{ inputs.apk-path }}" 2>/dev/null | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -1)
+          apk="${{ inputs.apk-path }}"
+          if [ ! -f "$apk" ]; then
+            found=$(find . -path '*/build/outputs/apk/*' -name '*.apk' | head -1)
+            if [ -n "$found" ]; then
+              echo "apk-path input '$apk' not found, using '$found'"
+              apk="$found"
             fi
+          fi
+          pkg="${{ inputs.app-package }}"
+          if [ -z "$pkg" ] && [ -f "$apk" ]; then
+            for tool in aapt2 aapt; do
+              bin=$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/*/"$tool" 2>/dev/null | sort -V | tail -1)
+              [ -n "$bin" ] || continue
+              echo "trying $bin dump badging"
+              "$bin" dump badging "$apk" 2>&1 | head -2 || true
+              pkg=$("$bin" dump badging "$apk" 2>/dev/null | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -1) || true
+              if [ -n "$pkg" ]; then break; fi
+            done
           fi
           echo "$pkg" > /tmp/app-package.txt
           echo "application id for install, launch and screenshots: '${pkg:-<none>}'"
