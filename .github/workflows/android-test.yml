@@ -231,12 +231,23 @@ jobs:
           echo "$pkg" > /tmp/app-package.txt
           echo "application id for install, launch and screenshots: '${pkg:-<none>}'"
 
+          act="${{ inputs.launch-activity }}"
+          if [ -z "$act" ] && [ -f "$apk" ]; then
+            for tool in aapt2 aapt; do
+              bin=$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/*/"$tool" 2>/dev/null | sort -V | tail -1)
+              [ -n "$bin" ] || continue
+              act=$("$bin" dump badging "$apk" 2>/dev/null | sed -n "s/^launchable-activity: name='\([^']*\)'.*/\1/p" | head -1) || true
+              if [ -n "$act" ]; then break; fi
+            done
+          fi
+          echo "$act" > /tmp/launch-activity.txt
+          echo "launch activity: '${act:-<none>}'"
+
       - name: Emulator, install, launch and instrumented tests
         if: ${{ inputs.run-instrumented }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         env:
           APP_PACKAGE: ${{ inputs.app-package }}
-          LAUNCH_ACTIVITY: ${{ inputs.launch-activity }}
           APK_PATH: ${{ inputs.apk-path }}
           INSTRUMENTED_TASKS: ${{ inputs.instrumented-tasks }}
           INSTRUMENTED_ARGS: ${{ inputs.instrumented-args }}
@@ -262,7 +273,7 @@ jobs:
             RC=0; for task in $INSTRUMENTED_TASKS; do if grep -qx "${task#:}" /tmp/gradle-tasks.txt; then ./gradlew "$task" $GRADLE_ARGS $INSTRUMENTED_ARGS -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true || RC=$?; else echo "::notice::instrumented task $task is not defined, skipping"; fi; done; echo "$RC" > /tmp/instrumented-rc
             adb shell rm -f /data/local/tmp/oh-token || true
             PKG=$(cat /tmp/app-package.txt); [ -n "$PKG" ] && adb shell pm list packages | grep -q "$PKG" && echo "installed: $PKG" || echo "::warning::package '$PKG' not installed"
-            PKG=$(cat /tmp/app-package.txt); [ -n "$PKG" ] && [ -n "$LAUNCH_ACTIVITY" ] && adb shell am start -W -n "$PKG/$LAUNCH_ACTIVITY" || echo "::warning::could not launch $PKG/$LAUNCH_ACTIVITY"
+            PKG=$(cat /tmp/app-package.txt); ACT=$(cat /tmp/launch-activity.txt); [ -n "$PKG" ] && [ -n "$ACT" ] && adb shell am start -W -n "$PKG/$ACT" || echo "::warning::could not launch $PKG/$ACT"
             sleep 5
             adb shell screencap -p /sdcard/boot.png || true
             adb pull /sdcard/boot.png artifacts/screenshots/boot.png || true
