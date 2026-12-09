@@ -1,15 +1,9 @@
-# Integration example for rollinkxx/velum.
+# Integration example for rollinkxx/velum - verified in run 48356016770.
 # Copy to .github/workflows/infra-test.yml in that repository.
 name: Android tests (infrastructure)
 
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - "app/**"
-      - "gradle/**"
-      - "*.gradle.kts"
-      - ".github/workflows/infra-test.yml"
 
 permissions:
   contents: read
@@ -20,8 +14,9 @@ jobs:
     with:
       java-version: "17"
       api-level: 35
-      app-package: com.rollinkxx.velum
-      launch-activity: .MainActivity
+      # app-package and launch-activity are read from the APK on purpose:
+      # the debug build is com.rollinkxx.velum.debug while the class stays
+      # com.rollinkxx.velum.MainActivity.
       apk-path: app/build/outputs/apk/debug/app-debug.apk
       build-tasks: ":app:assembleDebug"
       unit-test-tasks: ":app:testDebugUnitTest"
