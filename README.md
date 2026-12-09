@@ -53,7 +53,7 @@ uses: rollinkxx/android-testing-infrastructure/.github/workflows/android-test.ym
 | `lint-tasks` | `:app:lintDebug` | Lint tasks |
 | `instrumented-tasks` | `:app:connectedDebugAndroidTest` | Instrumented tasks, run inside the emulator |
 | `instrumented-args` | empty | Extra arguments for the instrumented call |
-| `app-package` | empty | `applicationId`; enables install check, launch and screenshot pull |
+| `app-package` | empty | `applicationId`; enables install check, launch and screenshot pull. When empty it is read from the APK with `aapt2`, which also covers debug `applicationIdSuffix` |
 | `launch-activity` | empty | Activity to launch, e.g. `.MainActivity` |
 | `apk-path` | `app/build/outputs/apk/debug/app-debug.apk` | APK uploaded as an artifact |
 | `run-unit-tests` | `true` | Toggle the unit test step |
@@ -98,13 +98,13 @@ One artifact per run, named `<artifact-prefix>-android-test`:
 2. Applies the official KVM udev rule and verifies `/dev/kvm` is readable and writable. Fails the job when it is not.
 3. Discovers the project's Gradle tasks once, then runs only the requested tasks that exist.
 4. Runs build, unit tests and lint on the host.
-5. Boots the emulator with hardware acceleration, installs the APK, launches the activity, runs the instrumented tasks, captures screenshots and logcat, and removes the token file.
+5. Boots the emulator with hardware acceleration, runs the instrumented tasks with `leaveApksInstalledAfterRun=true` so the app survives the run, then launches the activity, captures screenshots and logcat, and removes the token file.
 6. Uploads everything, even when a step failed.
 
 ## Notes
 
 - "UI test" in Android means instrumented Compose/Espresso tests; they run in step 5. There is no separate UI test step.
-- The emulator step runs each line of its script separately, so multi-line shell constructs (`while ... done`, `if ... fi` across lines) break. Keep one command per line.
+- The emulator step runs each line of its script separately in a fresh shell, so variables do not survive between lines and multi-line constructs (`while ... done`, `if ... fi` across lines) break. State that must persist is written to a file; the instrumented exit code goes to `/tmp/instrumented-rc`.
 - A project that runs zero instrumented tests still reports success. Check the test XML in the artifact for `tests="0"`; a missing `testInstrumentationRunner` in `defaultConfig` is the usual cause.
 - Free tier: public repositories get unlimited GitHub-hosted minutes; private repositories consume the plan quota.
 
