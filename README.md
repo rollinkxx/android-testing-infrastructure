@@ -1,0 +1,119 @@
+# Android Testing Infrastructure
+
+Reusable GitHub Actions workflow that builds an Android project, runs unit tests and lint, then boots a **KVM-accelerated x86_64 emulator** on a GitHub-hosted runner to install the app, launch it, run the instrumented suite and upload the evidence.
+
+No self-hosted runner, no physical device, no Firebase Test Lab, no paid service.
+
+## Requirements
+
+- The calling repository must be able to reach this one. Public repositories can call a public reusable workflow with no extra configuration.
+- The project must have a Gradle wrapper (`gradlew`) at the working directory.
+- `ubuntu-24.04` GitHub-hosted runners expose `/dev/kvm`; the workflow verifies it and fails loudly when it is missing instead of silently skipping tests.
+
+## Usage
+
+```yaml
+name: Android tests
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    uses: rollinkxx/android-testing-infrastructure/.github/workflows/android-test.yml@main
+    with:
+      api-level: 35
+      app-package: com.example.app
+      launch-activity: .MainActivity
+      apk-path: app/build/outputs/apk/debug/app-debug.apk
+```
+
+Pin the reference to a tag or commit SHA instead of `@main` if you want reproducible CI:
+
+```yaml
+uses: rollinkxx/android-testing-infrastructure/.github/workflows/android-test.yml@v1
+```
+
+## Inputs
+
+| Input | Default | Purpose |
+|---|---|---|
+| `java-version` | `21` | JDK used by Gradle |
+| `api-level` | `35` | Emulator API level |
+| `target` | `google_apis` | System image target |
+| `arch` | `x86_64` | System image architecture |
+| `working-directory` | `.` | Directory containing `gradlew` |
+| `gradle-args` | `--no-daemon --stacktrace` | Appended to every Gradle call |
+| `build-tasks` | `:app:assembleDebug` | Build step tasks |
+| `unit-test-tasks` | `:app:testDebugUnitTest` | Unit test tasks |
+| `lint-tasks` | `:app:lintDebug` | Lint tasks |
+| `instrumented-tasks` | `:app:connectedDebugAndroidTest` | Instrumented tasks, run inside the emulator |
+| `instrumented-args` | empty | Extra arguments for the instrumented call |
+| `app-package` | empty | `applicationId`; enables install check, launch and screenshot pull |
+| `launch-activity` | empty | Activity to launch, e.g. `.MainActivity` |
+| `apk-path` | `app/build/outputs/apk/debug/app-debug.apk` | APK uploaded as an artifact |
+| `run-unit-tests` | `true` | Toggle the unit test step |
+| `run-lint` | `true` | Toggle the lint step |
+| `run-instrumented` | `true` | Toggle the emulator job |
+| `skip-missing-tasks` | `true` | Skip tasks the project does not define instead of failing |
+| `timeout-minutes` | `60` | Job timeout |
+| `artifact-retention-days` | `14` | Artifact retention |
+| `artifact-prefix` | `android` | Artifact name prefix |
+
+Every task input accepts a space separated list, so a multi-module project can pass `:app:testDebugUnitTest :core:testDebugUnitTest`.
+
+## Secrets
+
+| Secret | Required | Purpose |
+|---|---|---|
+| `OH_TEST_TOKEN` | no | Written to `/data/local/tmp/oh-token` on the emulator for end-to-end tests. Never passed as an instrumentation argument, so it cannot leak into the UTP log artifact. |
+
+Pass it only when the project needs it:
+
+```yaml
+jobs:
+  android:
+    uses: rollinkxx/android-testing-infrastructure/.github/workflows/android-test.yml@main
+    secrets:
+      OH_TEST_TOKEN: ${{ secrets.OH_TEST_TOKEN }}
+```
+
+## Artifacts
+
+One artifact per run, named `<artifact-prefix>-android-test`:
+
+- `artifacts/screenshots/` - boot screenshot plus any PNG the app or tests write to its external or internal files directory
+- `artifacts/logcat.txt` - full logcat captured after the run
+- `kvm-probe.txt` - runner, `/dev/kvm` permissions, CPU virtualization flags, kernel modules
+- the debug APK
+- `build/reports/androidTests`, `build/outputs/androidTest-results`, `build/reports/tests`, `build/test-results`, `build/reports/lint-results*`
+
+## What the workflow does
+
+1. Checks out the caller repository and sets up the requested JDK with Gradle caching.
+2. Applies the official KVM udev rule and verifies `/dev/kvm` is readable and writable. Fails the job when it is not.
+3. Discovers the project's Gradle tasks once, then runs only the requested tasks that exist.
+4. Runs build, unit tests and lint on the host.
+5. Boots the emulator with hardware acceleration, installs the APK, launches the activity, runs the instrumented tasks, captures screenshots and logcat, and removes the token file.
+6. Uploads everything, even when a step failed.
+
+## Notes
+
+- "UI test" in Android means instrumented Compose/Espresso tests; they run in step 5. There is no separate UI test step.
+- The emulator step runs each line of its script separately, so multi-line shell constructs (`while ... done`, `if ... fi` across lines) break. Keep one command per line.
+- A project that runs zero instrumented tests still reports success. Check the test XML in the artifact for `tests="0"`; a missing `testInstrumentationRunner` in `defaultConfig` is the usual cause.
+- Free tier: public repositories get unlimited GitHub-hosted minutes; private repositories consume the plan quota.
+
+## Troubleshooting
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| `::error::/dev/kvm is missing` | Runner without KVM, or a self-hosted runner | Use `ubuntu-24.04` GitHub-hosted |
+| `Starting 0 tests` | No `testInstrumentationRunner` in `defaultConfig` | Add `androidx.test.runner.AndroidJUnitRunner` |
+| `No compose hierarchies found` | A system dialog (permission) took the window | Grant the permission with `GrantPermissionRule` |
+| Screenshots missing | App uninstalled after the run, or files written outside the app sandbox | Write to `filesDir`/`getExternalFilesDir`, keep the app installed |
+| `task ... is not defined` | Wrong task name for the project | Set `skip-missing-tasks: false` to fail instead of skipping, then fix the input |

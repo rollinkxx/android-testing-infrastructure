@@ -1,0 +1,31 @@
+# Integration example for rollinkxx/velum.
+# Copy to .github/workflows/infra-test.yml in that repository.
+name: Android tests (infrastructure)
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "app/**"
+      - "gradle/**"
+      - "*.gradle.kts"
+      - ".github/workflows/infra-test.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    uses: rollinkxx/android-testing-infrastructure/.github/workflows/android-test.yml@main
+    with:
+      java-version: "17"
+      api-level: 35
+      app-package: com.rollinkxx.velum
+      launch-activity: .MainActivity
+      apk-path: app/build/outputs/apk/debug/app-debug.apk
+      build-tasks: ":app:assembleDebug"
+      unit-test-tasks: ":app:testDebugUnitTest"
+      lint-tasks: ":app:lintDebug"
+      instrumented-tasks: ":app:connectedDebugAndroidTest"
+      instrumented-args: "-Pandroid.testInstrumentationRunnerArguments.notClass=com.rollinkxx.velum.VpnRouteContractTest"
+      artifact-prefix: velum
