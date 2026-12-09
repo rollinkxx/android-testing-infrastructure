@@ -98,13 +98,14 @@ One artifact per run, named `<artifact-prefix>-android-test`:
 2. Applies the official KVM udev rule and verifies `/dev/kvm` is readable and writable. Fails the job when it is not.
 3. Runs each requested task and asks Gradle whether it exists. A missing task is skipped only when `skip-missing-tasks` is true, and the job fails if nothing ran at all.
 4. Runs build, unit tests and lint on the host.
-5. Boots the emulator with hardware acceleration, runs the instrumented tasks with `leaveApksInstalledAfterRun=true` so the app survives the run, then launches the activity, captures screenshots and logcat, and removes the token file.
+5. Boots the emulator with hardware acceleration (`-no-snapshot-save`, so every run starts from a clean AVD), runs the instrumented tasks with `leaveApksInstalledAfterRun=true` so the app survives the run, then launches the activity, captures screenshots and logcat, and removes the token file.
 6. Uploads everything, even when a step failed.
 
 ## Notes
 
 - "UI test" in Android means instrumented Compose/Espresso tests; they run in step 5. There is no separate UI test step.
-- The emulator step runs each line of its script separately in a fresh shell, so variables do not survive between lines and multi-line constructs (`while ... done`, `if ... fi` across lines) break. State that must persist is written to a file; the instrumented exit code goes to `/tmp/instrumented-rc`.
+- The emulator step runs each line of its script separately in a fresh `sh -c`, so variables do not survive between lines and multi-line constructs (`while ... done`, `if ... fi` across lines) break. State that must persist is written to a file; the instrumented exit code goes to `/tmp/instrumented-rc`. Shell options such as `set -x` have no effect across lines.
+- `working-directory` is forwarded to the emulator action: `defaults.run.working-directory` does not apply to `uses:` steps.
 - A project that runs zero instrumented tests still reports success. Check the test XML in the artifact for `tests="0"`; a missing `testInstrumentationRunner` in `defaultConfig` is the usual cause.
 - Free tier: public repositories get unlimited GitHub-hosted minutes; private repositories consume the plan quota.
 
