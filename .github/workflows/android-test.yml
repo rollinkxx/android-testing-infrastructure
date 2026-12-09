@@ -4,6 +4,10 @@ name: Android test (reusable)
 # emulator that installs the APK, launches the app, runs the instrumented suite
 # and uploads screenshots, logcat, reports and the APK.
 #
+# The app is kept installed after the test run (leaveApksInstalledAfterRun) so the
+# launch and screenshot steps still see it. The application id is read from the APK
+# with aapt2 when app-package is empty, which covers debug applicationIdSuffix.
+#
 # Call it from another repository:
 #   jobs:
 #     android:
@@ -202,6 +206,19 @@ jobs:
           if [ "$RUN_LINT" = "true" ]; then run_group "lint" "$LINT_TASKS" || rc=1; fi
           exit $rc
 
+      - name: Resolve application id
+        run: |
+          set -uo pipefail
+          pkg="${{ inputs.app-package }}"
+          if [ -z "$pkg" ] && [ -f "${{ inputs.apk-path }}" ]; then
+            aapt2=$(ls -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -1)
+            if [ -n "$aapt2" ]; then
+              pkg=$("$aapt2" dump badging "${{ inputs.apk-path }}" 2>/dev/null | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -1)
+            fi
+          fi
+          echo "$pkg" > /tmp/app-package.txt
+          echo "application id for install, launch and screenshots: '${pkg:-<none>}'"
+
       - name: Emulator, install, launch and instrumented tests
         if: ${{ inputs.run-instrumented }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
@@ -230,21 +247,19 @@ jobs:
             [ -f /tmp/oh-token ] && adb push /tmp/oh-token /data/local/tmp/oh-token && adb shell chmod 644 /data/local/tmp/oh-token || echo "no OH_TEST_TOKEN, E2E tests should skip"
             rm -f /tmp/oh-token
             set -x
-            RC=0
-            for task in $INSTRUMENTED_TASKS; do if grep -qx "${task#:}" /tmp/gradle-tasks.txt; then ./gradlew "$task" $GRADLE_ARGS $INSTRUMENTED_ARGS || RC=$?; else echo "::notice::instrumented task $task is not defined, skipping"; fi; done
+            RC=0; for task in $INSTRUMENTED_TASKS; do if grep -qx "${task#:}" /tmp/gradle-tasks.txt; then ./gradlew "$task" $GRADLE_ARGS $INSTRUMENTED_ARGS -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true || RC=$?; else echo "::notice::instrumented task $task is not defined, skipping"; fi; done; echo "$RC" > /tmp/instrumented-rc
             adb shell rm -f /data/local/tmp/oh-token || true
-            [ -n "$APP_PACKAGE" ] && adb shell pm list packages | grep -q "$APP_PACKAGE" && echo "installed: $APP_PACKAGE" || true
-            [ -n "$APP_PACKAGE" ] && [ -n "$LAUNCH_ACTIVITY" ] && adb shell am start -W -n "$APP_PACKAGE/$LAUNCH_ACTIVITY" || true
+            PKG=$(cat /tmp/app-package.txt); [ -n "$PKG" ] && adb shell pm list packages | grep -q "$PKG" && echo "installed: $PKG" || echo "::warning::package '$PKG' not installed"
+            PKG=$(cat /tmp/app-package.txt); [ -n "$PKG" ] && [ -n "$LAUNCH_ACTIVITY" ] && adb shell am start -W -n "$PKG/$LAUNCH_ACTIVITY" || echo "::warning::could not launch $PKG/$LAUNCH_ACTIVITY"
             sleep 5
             adb shell screencap -p /sdcard/boot.png || true
             adb pull /sdcard/boot.png artifacts/screenshots/boot.png || true
-            [ -n "$APP_PACKAGE" ] && adb pull "/sdcard/Android/data/$APP_PACKAGE/files/." artifacts/screenshots/ || true
-            [ -n "$APP_PACKAGE" ] && for f in $(adb shell run-as "$APP_PACKAGE" ls files/ 2>/dev/null | tr -d '\r'); do adb exec-out run-as "$APP_PACKAGE" cat "files/$f" > "artifacts/screenshots/$f"; done || true
+            PKG=$(cat /tmp/app-package.txt); [ -n "$PKG" ] && adb pull "/sdcard/Android/data/$PKG/files/." artifacts/screenshots/ || true
+            PKG=$(cat /tmp/app-package.txt); [ -n "$PKG" ] && for f in $(adb shell run-as "$PKG" ls files/ 2>/dev/null | tr -d '\r'); do adb exec-out run-as "$PKG" cat "files/$f" > "artifacts/screenshots/$f"; done || true
             adb shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' || true
             adb logcat -d > artifacts/logcat.txt || true
             ls -l artifacts/screenshots || true
-            test $RC -eq 0
-
+            test "$(cat /tmp/instrumented-rc)" -eq 0
       - name: Upload artifacts
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
