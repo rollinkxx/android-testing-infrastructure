@@ -145,7 +145,7 @@ One artifact per run, named `<artifact-prefix>-android-test`:
 The workflow uses full commit-SHA pins for third-party Actions. The current additions are:
 
 - `gradle/actions/wrapper-validation` v6.4.1: Gradle-published wrapper JAR checksum validation. It does not require additional secrets or write permissions.
-- `zizmorcore/zizmor-action` v0.8.0: GitHub Actions workflow security analysis. It requires `security-events: write` from the calling job to publish SARIF.
+- `zizmorcore/zizmor-action` v0.9.2 (zizmor CLI v1.33.1): GitHub Actions workflow security analysis. It requires `security-events: write` from the calling job to publish SARIF.
 
 We deliberately keep `actions/setup-java`'s Gradle cache instead of switching to `gradle/actions/setup-gradle@v6`: Gradle's v6 release notes state that its caching component is governed by separate commercial Terms of Use. Wrapper validation gives us the supply-chain check without changing the current cache arrangement.
 
