@@ -147,7 +147,7 @@ The workflow uses full commit-SHA pins for third-party Actions. The current addi
 - `raven-actions/actionlint` v2.3.0 (actionlint CLI v1.7.12): blocks malformed or invalid GitHub Actions workflows. SHA pin: `b2c081142d48083ced1b35912160cab58b91b816`.
 - `zizmorcore/zizmor-action` v0.9.2 (zizmor CLI v1.33.1): GitHub Actions workflow security analysis. SHA pin: `1b4550e929643b8b26a62303c6bd64814271a4f1`. It requires `security-events: write` from the calling job to publish SARIF.
 
-We deliberately keep `actions/setup-java`'s Gradle cache instead of switching to `gradle/actions/setup-gradle@v6`: Gradle's v6 release notes state that its caching component is governed by separate commercial Terms of Use. Wrapper validation gives us the supply-chain check without changing the current cache arrangement.
+We keep `actions/setup-java`'s Gradle cache because the current workflow already uses it; switching to `setup-gradle` is not necessary for wrapper validation. The default enhanced cache in `gradle/actions/setup-gradle@v6` is subject to separate Terms of Use, although Gradle also provides the fully open-source `cache-provider: basic`. If we migrate later, use one Gradle User Home cache mechanism only, not both.
 
 The following candidates are intentionally not part of the blocking reusable PR workflow:
 
