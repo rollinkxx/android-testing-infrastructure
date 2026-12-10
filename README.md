@@ -27,7 +27,7 @@ jobs:
     permissions:
       contents: read
       checks: write # Required for the GitHub test check created by dorny/test-reporter
-    uses: rollinkxx/android-testing-infrastructure/.github/workflows/android-test.yml@main
+    uses: rollinkxx/android-testing-infrastructure/.github/workflows/android-test.yml@54bb39206a6302fbcbef5853c4ae7b0f1c819b4d
     with:
       api-level: 35
       app-package: com.example.app
