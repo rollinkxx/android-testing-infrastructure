@@ -89,6 +89,14 @@ on:
         description: Run Dependency Review on pull requests (requires Dependency Graph enabled)
         type: boolean
         default: true
+      run-workflow-lint:
+        description: Run actionlint syntax validation on caller repository GitHub Actions workflows
+        type: boolean
+        default: true
+      run-workflow-security-scan:
+        description: Run zizmor security analysis on caller repository GitHub Actions workflows
+        type: boolean
+        default: true
       skip-missing-tasks:
         description: Skip a task that the project does not define instead of failing
         type: boolean
@@ -124,6 +132,8 @@ jobs:
         working-directory: ${{ inputs.working-directory }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Validate Gradle Wrapper integrity
+        uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
@@ -345,3 +355,43 @@ jobs:
         uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
         with:
           fail-on-severity: high
+
+  workflow-lint:
+    name: GitHub Actions workflow syntax check (actionlint)
+    if: ${{ inputs.run-workflow-lint }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Validate GitHub Actions workflow syntax
+        uses: raven-actions/actionlint@b2c081142d48083ced1b35912160cab58b91b816 # v2.3.0
+        with:
+          version: "1.7.12"
+          matcher: false
+          shellcheck: false
+          pyflakes: false
+
+  workflow-security:
+    name: GitHub Actions workflow security scan (zizmor)
+    if: ${{ inputs.run-workflow-security-scan && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Audit caller GitHub Actions workflows
+        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          inputs: ".github/workflows/"
+          collect: workflows
+          version: latest
+          advanced-security: true
+          fail-on-no-inputs: false
