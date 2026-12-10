@@ -95,6 +95,8 @@ The reusable workflow also runs three reporting/security checks:
 - **Dependency Review** runs for `pull_request` events and checks newly introduced dependency vulnerabilities. The current threshold blocks high and critical findings; lower severities remain visible in the action's report. GitHub Dependency Review is available on public repositories and on private repositories with a GitHub Advanced Security license.
 
 MobSFScan is source-code SAST; it does not perform a dynamic test of the installed APK. The emulator and instrumented-test job remains the separate runtime verification stage.
+
+**Known limitation (MobSFScan 1.2.0):** its Android Manifest parser reads `targetSdkVersion` from a source `<uses-sdk>` element and does not resolve the Gradle `targetSdk` setting. Android Gradle projects commonly omit `<uses-sdk>` from the source Manifest, so MobSFScan may assume API 26 and report StrandHogg task-hijacking findings even when the built app targets API 29 or later. Verify these findings against the project's Gradle configuration and the merged/built Manifest before treating them as vulnerabilities. Do not add a source `<uses-sdk>` element solely to suppress the warning.
 ## Artifacts
 
 One artifact per run, named `<artifact-prefix>-android-test`:
