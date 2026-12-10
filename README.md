@@ -148,4 +148,11 @@ The workflow uses full commit-SHA pins for third-party Actions. The current addi
 
 We deliberately keep `actions/setup-java`'s Gradle cache instead of switching to `gradle/actions/setup-gradle@v6`: Gradle's v6 release notes state that its caching component is governed by separate commercial Terms of Use. Wrapper validation gives us the supply-chain check without changing the current cache arrangement.
 
-Firebase Test Lab is not enabled by default because it needs a Google Cloud project, service-account credentials, a results bucket and may incur cloud-device charges. Maestro is a useful next layer when a project adds version-controlled `.maestro/` flows; it is not a replacement for existing Espresso/Compose instrumented tests. JaCoCo reporting should be enabled per project once that project produces a stable coverage XML report.
+The following candidates are intentionally not part of the blocking reusable PR workflow:
+
+- **Gradle Dependency Submission** can populate GitHub's transitive Gradle dependency graph for Dependabot alerts and the repository's Dependency Graph view. It needs `contents: write`, so it should be a separate `push`-to-default-branch workflow with that permission scoped only to its own job, not added to the read-only PR test job.
+- **Firebase Test Lab** needs a Google Cloud project, service-account credentials and result storage; cloud-device usage may incur charges. It is a later option for a dedicated physical-device test matrix.
+- **Maestro** is a useful additional UI layer when a project adds version-controlled `.maestro/` flows; it is not a replacement for existing Espresso/Compose instrumented tests. Maestro Cloud's GitHub integration requires a paid plan and API key.
+- **JaCoCo reporting** should be enabled per project once that project produces a stable coverage XML report.
+- **OpenSSF Scorecard** is better suited to a separate weekly/default-branch repository supply-chain scan; its publishing mode needs `id-token: write` and is not a per-PR Android runtime test.
+
