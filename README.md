@@ -62,6 +62,7 @@ uses: rollinkxx/android-testing-infrastructure/.github/workflows/android-test.ym
 | `run-unit-tests` | `true` | Toggle the unit test step |
 | `run-lint` | `true` | Toggle the lint step |
 | `run-instrumented` | `true` | Toggle the emulator job |
+| `run-dependency-review` | `true` | Run Dependency Review on pull requests. Requires GitHub Dependency Graph to be enabled in repository settings. |
 | `skip-missing-tasks` | `true` | Skip tasks the project does not define instead of failing. If *every* requested task is skipped the job fails, so a wrong task name can never produce a green run |
 | `timeout-minutes` | `60` | Job timeout |
 | `artifact-retention-days` | `14` | Artifact retention |
