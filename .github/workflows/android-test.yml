@@ -193,8 +193,13 @@ jobs:
             local label="$1" tasks="$2" log="/tmp/gradle-$1.log"
             for task in $tasks; do
               echo "::group::$label: $task"
-              ./gradlew "$task" $GRADLE_ARGS > "$log" 2>&1
-              local trc=$?
+              # GitHub Actions runs bash with -e. Put Gradle in an if-condition so
+              # we can always capture its exit code and print the complete log.
+              if ./gradlew "$task" $GRADLE_ARGS > "$log" 2>&1; then
+                local trc=0
+              else
+                local trc=$?
+              fi
               cat "$log"
               echo "::endgroup::"
               if [ $trc -eq 0 ]; then
