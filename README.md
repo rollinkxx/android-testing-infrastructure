@@ -24,6 +24,9 @@ permissions:
 
 jobs:
   android:
+    permissions:
+      contents: read
+      checks: write # Required for the GitHub test check created by dorny/test-reporter
     uses: rollinkxx/android-testing-infrastructure/.github/workflows/android-test.yml@main
     with:
       api-level: 35
@@ -82,6 +85,15 @@ jobs:
       OH_TEST_TOKEN: ${{ secrets.OH_TEST_TOKEN }}
 ```
 
+## Test reporting and security scans
+
+The reusable workflow also runs three reporting/security checks:
+
+- **Test Reporter** (`dorny/test-reporter`) reads Gradle JUnit XML from unit and instrumented test result directories and publishes a GitHub Check plus an Actions summary. It runs even when an earlier test step fails, but it does not replace Gradle's test exit status. Empty reports are tolerated when a project intentionally disables a test suite. For this check to be created, the caller job must grant `checks: write` as shown in the usage example. For pull requests from forks, the reporter is skipped because GitHub provides a read-only token.
+- **MobSFScan** statically analyzes Android source code, including Java, Kotlin, manifests and Android XML. It produces a SARIF report in the artifact named `<artifact-prefix>-mobsfscan-report`. The scan currently uses `--no-fail`: findings are surfaced for review but do not block a build until a baseline and severity policy have been agreed.
+- **Dependency Review** runs for `pull_request` events and checks newly introduced dependency vulnerabilities. The current threshold blocks high and critical findings; lower severities remain visible in the action's report. GitHub Dependency Review is available on public repositories and on private repositories with a GitHub Advanced Security license.
+
+MobSFScan is source-code SAST; it does not perform a dynamic test of the installed APK. The emulator and instrumented-test job remains the separate runtime verification stage.
 ## Artifacts
 
 One artifact per run, named `<artifact-prefix>-android-test`:
@@ -94,12 +106,13 @@ One artifact per run, named `<artifact-prefix>-android-test`:
 
 ## What the workflow does
 
-1. Checks out the caller repository and sets up the requested JDK with Gradle caching.
-2. Applies the official KVM udev rule and verifies `/dev/kvm` is readable and writable. Fails the job when it is not.
-3. Runs each requested task and asks Gradle whether it exists. A missing task is skipped only when `skip-missing-tasks` is true, and the job fails if nothing ran at all.
-4. Runs build, unit tests and lint on the host.
-5. Boots the emulator with hardware acceleration (`-no-snapshot-save`, so every run starts from a clean AVD), runs the instrumented tasks with `leaveApksInstalledAfterRun=true` so the app survives the run, then launches the activity, captures screenshots and logcat, and removes the token file.
-6. Uploads everything, even when a step failed.
+1. Runs the dependency review on pull requests, checking newly introduced vulnerabilities.
+2. Runs MobSFScan in a separate job and uploads its SARIF source-analysis report.
+3. Checks out the caller repository, sets up the requested JDK and runs build, unit tests and lint on the host.
+4. Applies the official KVM udev rule and verifies `/dev/kvm` is readable and writable. Fails the test job when it is not.
+5. Boots the emulator with hardware acceleration (`-no-snapshot`, so every run starts from a clean AVD), runs the instrumented tasks with `leaveApksInstalledAfterRun=true` so the app survives the run, then launches the activity and captures screenshots and logcat.
+6. Publishes the unit/instrumented JUnit results as a GitHub Check where token permissions allow.
+7. Uploads test evidence and the APK even when a test step fails.
 
 ## Notes
 
