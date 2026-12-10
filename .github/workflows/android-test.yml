@@ -89,8 +89,12 @@ on:
         description: Run Dependency Review on pull requests (requires Dependency Graph enabled)
         type: boolean
         default: true
+      run-workflow-lint:
+        description: Run actionlint syntax validation on caller repository GitHub Actions workflows
+        type: boolean
+        default: true
       run-workflow-security-scan:
-        description: Run actionlint syntax validation and zizmor security analysis on caller repository GitHub Actions workflows
+        description: Run zizmor security analysis on caller repository GitHub Actions workflows
         type: boolean
         default: true
       skip-missing-tasks:
@@ -352,14 +356,13 @@ jobs:
         with:
           fail-on-severity: high
 
-  workflow-security:
-    name: GitHub Actions workflow lint and security scan
-    if: ${{ inputs.run-workflow-security-scan && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+  workflow-lint:
+    name: GitHub Actions workflow syntax check (actionlint)
+    if: ${{ inputs.run-workflow-lint }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read
-      security-events: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -371,6 +374,19 @@ jobs:
           matcher: false
           shellcheck: false
           pyflakes: false
+
+  workflow-security:
+    name: GitHub Actions workflow security scan (zizmor)
+    if: ${{ inputs.run-workflow-security-scan && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
       - name: Audit caller GitHub Actions workflows
         uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
         with:
