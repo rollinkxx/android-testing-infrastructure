@@ -90,7 +90,7 @@ on:
         type: boolean
         default: true
       run-workflow-security-scan:
-        description: Run zizmor analysis on caller repository GitHub Actions workflows (public repos or GHAS required for Security tab)
+        description: Run actionlint syntax validation and zizmor security analysis on caller repository GitHub Actions workflows
         type: boolean
         default: true
       skip-missing-tasks:
@@ -353,7 +353,7 @@ jobs:
           fail-on-severity: high
 
   workflow-security:
-    name: GitHub Actions workflow security scan (zizmor)
+    name: GitHub Actions workflow lint and security scan
     if: ${{ inputs.run-workflow-security-scan && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
