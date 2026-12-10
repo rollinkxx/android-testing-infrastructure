@@ -36,11 +36,7 @@ jobs:
       apk-path: app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Pin the reference to a tag or commit SHA instead of `@main` if you want reproducible CI:
-
-```yaml
-uses: rollinkxx/android-testing-infrastructure/.github/workflows/android-test.yml@v1
-```
+The usage example pins the tested infrastructure revision to a full commit SHA. Keep using a full commit SHA in consuming repositories; do not switch to `@main` or an unverified mutable tag.
 
 ## Inputs
 
