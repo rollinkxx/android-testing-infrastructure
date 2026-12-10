@@ -109,6 +109,9 @@ permissions:
 
 jobs:
   test:
+    permissions:
+      contents: read
+      checks: write
     name: Build, lint, unit and instrumented tests
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ inputs.timeout-minutes }}
@@ -277,6 +280,17 @@ jobs:
             adb logcat -d > artifacts/logcat.txt || true
             ls -l artifacts/screenshots || true
             test "$(cat /tmp/instrumented-rc)" -eq 0
+      - name: Publish Gradle test report
+        if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        uses: dorny/test-reporter@d1b5dff021aa968b288b02285a8bf47471c5928a # v3.2.0
+        with:
+          name: Android unit and instrumented tests
+          path: '**/build/test-results/**/*.xml,**/build/outputs/androidTest-results/**/*.xml'
+          reporter: java-junit
+          fail-on-error: 'false'
+          fail-on-empty: 'false'
+          only-summary: 'false'
+
       - name: Upload artifacts
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -294,3 +308,36 @@ jobs:
             ${{ inputs.working-directory }}/**/build/reports/tests
             ${{ inputs.working-directory }}/**/build/test-results
             ${{ inputs.working-directory }}/**/build/reports/lint-results*
+
+  mobsfscan:
+    name: Mobile source security scan (MobSFScan)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Run MobSFScan
+        uses: MobSF/mobsfscan@e48f780d04c4fdd38ec07c1de3d2210513f48ecd # 1.2.0
+        with:
+          args: '"${{ inputs.working-directory }}" --sarif --output "$GITHUB_WORKSPACE/mobsfscan.sarif" --no-fail'
+      - name: Upload MobSFScan SARIF report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ${{ inputs.artifact-prefix }}-mobsfscan-report
+          path: mobsfscan.sarif
+          retention-days: ${{ inputs.artifact-retention-days }}
+          if-no-files-found: warn
+
+  dependency-review:
+    name: Dependency review (high and critical)
+    if: ${{ github.event_name == 'pull_request' }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Review dependency changes
+        uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
+        with:
+          fail-on-severity: high
