@@ -252,8 +252,11 @@ jobs:
           target: ${{ inputs.target }}
           arch: ${{ inputs.arch }}
           working-directory: ${{ inputs.working-directory }}
+          force-avd-creation: true
+          disable-linux-hw-accel: false
+          emulator-boot-timeout: 600
           disable-animations: true
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           script: |
             adb devices
             echo "sdk=$(adb shell getprop ro.build.version.sdk) abi=$(adb shell getprop ro.product.cpu.abi) boot=$(adb shell getprop sys.boot_completed)"
