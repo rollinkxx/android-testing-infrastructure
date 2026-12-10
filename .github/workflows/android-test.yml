@@ -85,6 +85,10 @@ on:
       run-instrumented:
         type: boolean
         default: true
+      run-dependency-review:
+        description: Run Dependency Review on pull requests (requires Dependency Graph enabled)
+        type: boolean
+        default: true
       skip-missing-tasks:
         description: Skip a task that the project does not define instead of failing
         type: boolean
@@ -332,7 +336,7 @@ jobs:
 
   dependency-review:
     name: Dependency review (high and critical)
-    if: ${{ github.event_name == 'pull_request' }}
+    if: ${{ inputs.run-dependency-review && github.event_name == 'pull_request' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
